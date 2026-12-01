@@ -20,23 +20,36 @@ export class ReceiptParser {
     const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const fullTextLower = rawText.toLowerCase();
 
-    // 1. Extraer Comercio
+    // 1. Extraer Comercio (Buscando palabras clave conocidas primero)
     let merchant = 'Comercio no identificado';
-    const ignoreMerchantKeywords = ['bienvenid', 'bienven', 'gracias', 'ticket', 'factura', 'simplificada', 'cif', 'nif', 's.l', 's.a', 'calle', 'avda', 'poligono'];
 
-    for (let i = 0; i < Math.min(8, lines.length); i++) {
-      let cleanLine = lines[i].replace(/^[^a-zA-Z0-9]+/, '').replace(/[*\-#]/g, '').trim();
-      let cleanLower = cleanLine.toLowerCase();
-
-      if (ignoreMerchantKeywords.some(kw => cleanLower.includes(kw))) continue;
-      if (/^[\d\W]+$/.test(cleanLine)) continue;
-
-      if (cleanLine.length >= 3) {
-        merchant = cleanLine;
-        if (merchant.includes('-')) {
-          merchant = merchant.split('-')[0].trim();
+    // Primero, intentamos buscar un supermercado o tienda conocida en todo el texto
+    for (const cat of CATEGORY_KEYWORDS) {
+      for (const kw of cat.keywords) {
+        if (fullTextLower.includes(kw)) {
+           merchant = kw.charAt(0).toUpperCase() + kw.slice(1); // Capitalizar (Ej: Alcampo)
+           break;
         }
-        break;
+      }
+      if (merchant !== 'Comercio no identificado') break;
+    }
+
+    // Si no encontramos una tienda conocida, usamos la heurística de las primeras líneas
+    if (merchant === 'Comercio no identificado') {
+      const ignoreMerchantKeywords = ['bienvenid', 'bienven', 'gracias', 'ticket', 'factura', 'simplificada', 'cif', 'nif', 's.l', 's.a', 'calle', 'avda', 'poligono', 'telde', 'recuperada', 'transaccion'];
+      for (let i = 0; i < Math.min(8, lines.length); i++) {
+        let cleanLine = lines[i].replace(/^[^a-zA-Z0-9]+/, '').replace(/[*\-#]/g, '').trim();
+        let cleanLower = cleanLine.toLowerCase();
+
+        if (ignoreMerchantKeywords.some(kw => cleanLower.includes(kw))) continue;
+        if (/^[\d\W]+$/.test(cleanLine)) continue;
+
+        if (cleanLine.length >= 3) {
+          merchant = cleanLine;
+          if (merchant.includes('-')) merchant = merchant.split('-')[0].trim();
+          merchant = merchant.replace(/\b\d+\b/g, '').trim();
+          break;
+        }
       }
     }
 
@@ -65,19 +78,16 @@ export class ReceiptParser {
       paymentMethod = 'tarjeta';
     } else if (/(efectivo|metalico)/i.test(fullTextLower)) {
       paymentMethod = 'efectivo';
-    } else if (/transferencia/i.test(fullTextLower)) {
-      paymentMethod = 'transferencia';
     }
 
-    // 4. Extraer Total (Con reparador de números sin coma)
+    // 4. Extraer Total
     let totalCents = 0;
     for (let i = lines.length - 1; i >= 0; i--) {
       const lineLower = lines[i].toLowerCase();
-      if (/(subtotal|base|iva|ahorro|art\.|articulos|cambio|entregado)/i.test(lineLower)) continue;
+      if (/(subtotal|base|iva|ahorro|art\.|articulos|cambio|entregado|exen)/i.test(lineLower)) continue;
 
       if (/(^|\s)(total|tot|importe)(\s|$|\:|\/)/i.test(lineLower) && !/total\s*art/i.test(lineLower)) {
-        // Busca números con coma, o números de 3-4 dígitos sin coma (ej: 6046)
-        const numbers = lines[i].match(/\d+[.,]\d{2}|\b\d{3,4}\b/g);
+        const numbers = lines[i].match(/\d+[.,\s]?\d*/g);
         if (numbers && numbers.length > 0) {
           totalCents = this.parsePriceString(numbers[numbers.length - 1]);
           break;
@@ -85,78 +95,29 @@ export class ReceiptParser {
       }
     }
 
-    // Fallback
-    if (totalCents === 0) {
-      let maxAmount = 0;
-      lines.forEach(line => {
-        if (/\b\d{5,}\b/.test(line)) return; // Ignorar códigos postales
-        const numbers = line.match(/\d+[.,]\d{2}|\b\d{3,4}\b/g);
-        if (numbers) {
-          numbers.forEach(n => {
-            const cents = this.parsePriceString(n);
-            // Filtro de seguridad: un ticket normal no pasa de 1000€ (100000 céntimos)
-            if (cents > maxAmount && cents < 100000) maxAmount = cents;
-          });
-        }
-      });
-      totalCents = maxAmount;
-    }
-
-    // 5. Extraer IVA
-    let taxableBaseCents = undefined;
-    let taxAmountCents = undefined;
-    let taxRatePercent = undefined;
-
-    let sumBase = 0;
-    let sumTax = 0;
-    let foundTaxTable = false;
-
-    for (const line of lines) {
-      const matchTable = line.match(/(\d+)[.,]\d{2}%\s+(\d*[.,]\d{2})\s+(\d*[.,]\d{2})/);
-      const matchAlcampo = line.match(/IVA\s+(\d+)[.,]\d{2}\s+(\d*[.,]\d{2})\s+(\d*[.,]\d{2})/);
-      const match = matchTable || matchAlcampo;
-
-      if (match && line.toLowerCase().includes('iva')) {
-        sumBase += this.parsePriceString(match[2]);
-        sumTax += this.parsePriceString(match[3]);
-        foundTaxTable = true;
-
-        const currentPercent = parseInt(match[1]);
-        if (!taxRatePercent || currentPercent > taxRatePercent) {
-          taxRatePercent = currentPercent;
-        }
-      }
-    }
-
-    if (foundTaxTable) {
-      taxableBaseCents = sumBase;
-      taxAmountCents = sumTax;
-    }
-
-    // 6. Extraer Líneas de Producto
+    // 5. Extraer Líneas de Producto
     const lineItems: ReceiptLineItem[] = [];
     const totalIndex = lines.findIndex(l => /(^|\s)(total|tot|suma|importe)(\s|$)/i.test(l));
     const productLines = totalIndex > 0 ? lines.slice(0, totalIndex) : lines;
 
     productLines.forEach((line, index) => {
-      if (line.length < 4 || /\b\d{6,}\b/.test(line)) return; // Ignorar códigos de barras
-      if (/(fecha|hora|ticket|factura|operacion|autoriz|comercio|cif|nif|tarjeta|efectivo|iva|base|cambio|tot|total|suma)/i.test(line)) return;
+      // Ignorar códigos de barras, textos de promociones y palabras prohibidas
+      if (line.length < 4 || /\b\d{6,}\b/.test(line)) return;
+      if (/(fecha|hora|ticket|factura|operacion|autoriz|comercio|cif|nif|tarjeta|efectivo|iva|base|cambio|tot|total|suma|monix|planeta|club|descuento|recuperada|transaccion)/i.test(line)) return;
 
-      // Reparar "2 75" (espacio en vez de coma) -> "2,75"
-      let cleanedLine = line.replace(/(\d)\s+(\d{2})\s*([A-Z])?$/i, '$1,$2 $3');
+      // Ignorar si la línea contiene el nombre del comercio
+      if (merchant !== 'Comercio no identificado' && line.toLowerCase().includes(merchant.toLowerCase().split(' ')[0])) return;
 
-      // Buscar precio al final: (Número con coma) O (Número de 3-4 dígitos sin coma)
-      const priceMatch = cleanedLine.match(/(\d+[.,]\d{2}|\b\d{3,4}\b)\s*([A-Z])?$/i);
+      // Buscar el precio al final (con o sin coma, con o sin espacios)
+      const priceMatch = line.match(/(\d+[.,\s]?\d*)\s*([A-Z])?$/i);
 
       if (priceMatch) {
         const amountCents = this.parsePriceString(priceMatch[1]);
-        let description = cleanedLine.replace(priceMatch[0], '').trim();
-        description = description.replace(/^\d+\s+/, '').replace(/[.,]$/, '').trim();
+        let description = line.replace(priceMatch[0], '').trim();
+        description = description.replace(/^\d+\s*/, '').replace(/[.,]$/, '').trim();
 
+        // Validaciones estrictas de producto
         if (amountCents > 0 && /[a-zA-Z]/.test(description) && description.length >= 3) {
-           // Evitar que un producto sea más caro que el total (a menos que haya cantidad)
-           if (totalCents > 0 && amountCents > totalCents && amountCents - totalCents > 500) return;
-
            lineItems.push({
              id: `line-${index}-${Date.now()}`,
              description: description.substring(0, 40),
@@ -167,7 +128,13 @@ export class ReceiptParser {
       }
     });
 
-    // 7. Categoría
+    // REGLA DE SEGURIDAD: Si el OCR local ha metido basura y la suma es mayor al total, limpiamos
+    const linesSumCents = sumCents(lineItems.map(item => item.amountCents));
+    if (totalCents > 0 && linesSumCents > totalCents * 1.5) {
+      lineItems.length = 0; // Vaciamos la lista si la suma es absurda
+    }
+
+    // 6. Categoría
     let suggestedCategory = 'General';
     for (const cat of CATEGORY_KEYWORDS) {
       if (cat.keywords.some(k => fullTextLower.includes(k) || merchant.toLowerCase().includes(k))) {
@@ -175,19 +142,15 @@ export class ReceiptParser {
         break;
       }
     }
-    if (historySuggester && merchant !== 'Comercio no identificado') {
-      const historyCat = historySuggester(merchant);
-      if (historyCat) suggestedCategory = historyCat;
-    }
 
-    // 8. Discrepancias
-    const linesSumCents = sumCents(lineItems.map(item => item.amountCents));
+    // 7. Discrepancias
+    const finalLinesSumCents = sumCents(lineItems.map(item => item.amountCents));
     let hasDiscrepancy = false;
     let discrepancyCents = 0;
 
-    if (lineItems.length > 0 && totalCents > 0 && Math.abs(linesSumCents - totalCents) > 10) {
+    if (lineItems.length > 0 && totalCents > 0 && Math.abs(finalLinesSumCents - totalCents) > 10) {
       hasDiscrepancy = true;
-      discrepancyCents = totalCents - linesSumCents;
+      discrepancyCents = totalCents - finalLinesSumCents;
     }
 
     return {
@@ -197,9 +160,9 @@ export class ReceiptParser {
       paymentMethod,
       suggestedCategory,
       lineItems,
-      taxableBaseCents,
-      taxRatePercent,
-      taxAmountCents,
+      taxableBaseCents: undefined,
+      taxRatePercent: undefined,
+      taxAmountCents: undefined,
       engineUsed,
       confidence,
       rawText,
@@ -208,27 +171,17 @@ export class ReceiptParser {
     };
   }
 
-  /**
-   * Función mágica que repara los números rotos por el OCR (Tesseract).
-   * Si Tesseract lee "275" en vez de "2,75" o "6046" en vez de "60,46",
-   * esta función inserta la coma decimal en el lugar correcto.
-   */
   private static parsePriceString(raw: string): number {
-    let clean = raw.trim();
+    let clean = raw.replace(/\D/g, '');
+    if (!clean) return 0;
 
-    // Si ya tiene coma o punto, lo dejamos pasar
-    if (clean.includes(',') || clean.includes('.')) {
-      return parseAmountToCents(clean);
+    if (clean.length > 2) {
+      return parseInt(clean, 10);
+    } else if (clean.length === 2) {
+      if (clean.startsWith('0')) return parseInt(clean, 10); // "05" -> 5 cents
+      return parseInt(clean, 10) * 100;
+    } else {
+      return parseInt(clean, 10) * 100;
     }
-
-    // Si es un número de 3 o 4 dígitos (ej: "275" o "6046"),
-    // asumimos que los últimos 2 dígitos son céntimos.
-    if (/^\d{3,4}$/.test(clean)) {
-      const decimalStr = clean.slice(0, -2) + '.' + clean.slice(-2);
-      return parseAmountToCents(decimalStr);
-    }
-
-    // Si es un número de 1 o 2 dígitos (ej: "50"), lo interpretamos como euros enteros
-    return parseAmountToCents(clean);
   }
 }

@@ -113,24 +113,31 @@ export class OcrService {
     config: ExternalOcrConfig,
     historySuggester?: (concept: string) => string | null
   ): Promise<ParsedReceiptData> {
-    // PROMPT PROFESIONAL PARA LLM
+    // PROMPT PROFESIONAL Y ULTRA-ESPECÍFICO
     const promptText = `
       Eres un experto auditor contable. Analiza la imagen de este ticket de compra o factura simplificada.
-      Extrae la información y devuelve ÚNICAMENTE un objeto JSON válido (sin markdown, sin texto extra) con esta estructura exacta:
+      Tu objetivo es extraer los datos con precisión milimétrica, IGNORANDO la publicidad, los textos legales, los códigos de barras y los números de transacciones recuperadas.
+
+      Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown, sin texto extra) con esta estructura exacta:
       {
-        "merchant": "Nombre de la tienda (ej. Mercadona, Repsol)",
+        "merchant": "Nombre de la tienda (ej. Alcampo, Repsol, Mercadona)",
         "date": "Fecha en formato YYYY-MM-DD",
-        "totalCents": 1234 (El importe total en céntimos, ej. 12.34€ -> 1234),
+        "totalCents": 1234 (El importe total FINAL en céntimos, ej. 12.34€ -> 1234),
         "paymentMethod": "efectivo" | "tarjeta" | "transferencia" | "otro",
         "suggestedCategory": "Alimentación" | "Transporte" | "Restauración" | "Hogar" | "Salud" | "General",
-        "taxableBaseCents": 1000 (Base imponible en céntimos, o null si no se ve),
+        "taxableBaseCents": 1000 (Base imponible total en céntimos, o null si no se ve),
         "taxRatePercent": 21 (Porcentaje de IVA principal, o null),
-        "taxAmountCents": 234 (Cuota de IVA en céntimos, o null),
+        "taxAmountCents": 234 (Cuota de IVA total en céntimos, o null),
         "lineItems": [
-          { "description": "Nombre del producto", "quantity": 1, "amountCents": 500 }
+          { "description": "Nombre del producto (limpio, sin códigos)", "quantity": 1, "amountCents": 500 }
         ]
       }
-      Si no estás seguro de un dato, pon null. Si el ticket no tiene productos detallados (ej. gasolina), deja lineItems vacío.
+
+      REGLAS ESTRICTAS:
+      1. Si un producto está repetido, agrúpalos sumando la cantidad (ej. si hay dos líneas de "MOUSSE C/PROTEIN 1,32", devuelve una línea con quantity: 2, amountCents: 264).
+      2. Ignora textos que no sean productos reales (ej. "PLANET MONIX", "CLUB ALCAMPO", "TARJETA", "CAMBIO", "NÚM. TOTAL ART").
+      3. Si un producto tiene un descuento o promoción, resta el descuento al precio del producto o ignóralo si el total ya lo refleja.
+      4. Si el ticket es oscuro o difícil de leer, haz tu mejor esfuerzo matemático para que la suma de los lineItems cuadre con el totalCents.
     `;
 
     const response = await fetch(config.endpointUrl.trim(), {
@@ -150,7 +157,7 @@ export class OcrService {
             ],
           },
         ],
-        response_format: { type: "json_object" }, // Forzar salida JSON (soportado por OpenAI)
+        response_format: { type: "json_object" },
         max_tokens: 1500,
       }),
     });

@@ -1,0 +1,14 @@
+H:\saray\ControlGastos\src-tauri\target\release\build\thiserror/98cba4e11fcbb287\out\thiserror-98cba4e11fcbb287.d: C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs H:\saray\ControlGastos\src-tauri\target\release\build\thiserror/32a903241ea84e12\out/private.rs
+
+H:\saray\ControlGastos\src-tauri\target\release\build\thiserror/98cba4e11fcbb287\out\libthiserror-98cba4e11fcbb287.rlib: C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs H:\saray\ControlGastos\src-tauri\target\release\build\thiserror/32a903241ea84e12\out/private.rs
+
+H:\saray\ControlGastos\src-tauri\target\release\build\thiserror/98cba4e11fcbb287\out\libthiserror-98cba4e11fcbb287.rmeta: C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs H:\saray\ControlGastos\src-tauri\target\release\build\thiserror/32a903241ea84e12\out/private.rs
+
+C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\lib.rs:
+C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\aserror.rs:
+C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\display.rs:
+C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\var.rs:
+C:\Users\saray\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.21\src\private.rs:
+H:\saray\ControlGastos\src-tauri\target\release\build\thiserror/32a903241ea84e12\out/private.rs:
+
+# env-dep:OUT_DIR=H:\\saray\\ControlGastos\\src-tauri\\target\\release\\build\\thiserror/32a903241ea84e12\\out

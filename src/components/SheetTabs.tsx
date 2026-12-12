@@ -10,7 +10,8 @@ export const SheetTabs: React.FC = () => {
     createSheet,
     renameSheet,
     duplicateSheet,
-    deleteSheet
+    deleteSheet,
+    expenses
   } = useExpenses();
 
   const [isCreating, setIsCreating] = useState(false);
@@ -141,9 +142,16 @@ export const SheetTabs: React.FC = () => {
 
                       <button
                         onClick={() => {
-                          deleteSheet(sheet.id);
-                          setMenuSheetId(null);
-                        }}
+  const count = expenses.filter(expense => expense.sheetId === sheet.id).length;
+  if (count > 0) {
+    const ok = window.confirm(
+      `¿Eliminar la página "${sheet.name}" con ${count} gastos? Esta acción no se puede deshacer.`
+    );
+    if (!ok) return;
+  }
+  deleteSheet(sheet.id);
+  setMenuSheetId(null);
+}}
                         className="w-full text-left px-3 py-1.5 hover:bg-red-50 flex items-center space-x-2 text-red-600"
                       >
                         <Trash2 className="w-3.5 h-3.5 text-red-500" />

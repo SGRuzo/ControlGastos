@@ -13,7 +13,7 @@ interface ExpenseContextType {
   filteredExpenses: Expense[];
   selectedExpenseId: string | null;
   selectedExpense: Expense | undefined;
-  currentView: 'table' | 'details';
+  currentView: 'table' | 'details' | 'upcoming';
   metadata: LocalStorageMetadata;
   filter: ExpenseFilter;
   undoAction: UndoAction | null;
@@ -29,7 +29,7 @@ interface ExpenseContextType {
 
   // Acciones sobre Gastos
   setSelectedExpenseId: (id: string | null) => void;
-  setCurrentView: (view: 'table' | 'details') => void;
+  setCurrentView: (view: 'table' | 'details' | 'upcoming') => void;
   createExpense: (expense: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>) => Expense;
   updateExpense: (id: string, patch: Partial<Expense>) => void;
   deleteExpense: (id: string) => void;
@@ -73,7 +73,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeSheetId, setActiveSheetIdState] = useState<string>(() => StorageService.loadActiveSheetId());
   const [expenses, setExpenses] = useState<Expense[]>(() => StorageService.loadExpenses());
   const [selectedExpenseId, setSelectedExpenseId] = useState<string | null>(null);
-  const [currentView, setCurrentView] = useState<'table' | 'details'>('table');
+  const [currentView, setCurrentView] = useState<'table' | 'details' | 'upcoming'>('table');
   const [metadata, setMetadata] = useState<LocalStorageMetadata>(() => StorageService.loadMetadata());
   const [filter, setFilter] = useState<ExpenseFilter>(defaultFilter);
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
@@ -120,9 +120,10 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const inConcept = e.concept.toLowerCase().includes(query);
         const inCat = e.category.toLowerCase().includes(query);
         const inNotes = (e.notes || '').toLowerCase().includes(query);
-        const inTags = e.tags.some(t => t.toLowerCase().includes(query));
+        const inTags = (e.tags || []).some(t => t.toLowerCase().includes(query));
         if (!inConcept && !inCat && !inNotes && !inTags) return false;
       }
+      if (filter.paymentMethod !== 'ALL' && e.paymentMethod !== filter.paymentMethod) return false;
       if (filter.category && filter.category !== 'ALL' && e.category !== filter.category) {
         return false;
       }

@@ -16,7 +16,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   X,
-  ScanLine
+  ScanLine,
+  Clock
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -100,6 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenImportModal, onOpenNewExpe
               <LayoutList className="w-3.5 h-3.5" />
               <span>Vista Tabla</span>
             </button>
+
             <button
               onClick={() => setCurrentView('details')}
               className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
@@ -112,6 +114,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenImportModal, onOpenNewExpe
               <Layers className="w-3.5 h-3.5" />
               <span>Vista Interfaz</span>
             </button>
+            <button
+  onClick={() => setCurrentView('upcoming')}
+  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+    currentView === 'upcoming'
+      ? 'bg-white text-slate-900 shadow-xs'
+      : 'text-slate-600 hover:text-slate-900'
+  }`}
+  title="Calendario de vencimientos (Alt+3)"
+>
+  <Clock className="w-3.5 h-3.5" />
+  <span>Vencimientos</span>
+</button>
           </div>
         </div>
 
@@ -153,10 +167,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenImportModal, onOpenNewExpe
             <button
               onClick={onOpenImportModal}
               className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md text-xs flex items-center space-x-1 transition-colors"
-              title="Importar archivo CSV estructurado"
+              title="Importar archivo CSV, Excel u OpenDocument"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Importar CSV</span>
+              <span className="hidden sm:inline">Importar hoja</span>
             </button>
 
             <button

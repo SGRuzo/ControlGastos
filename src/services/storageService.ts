@@ -17,6 +17,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-1',
     sheetId: 'sheet-nov-2026',
+    type: 'expense',
     date: '2026-11-02',
     concept: 'Supermercado Mercadona Compra Semanal',
     category: 'Alimentación',
@@ -34,6 +35,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-2',
     sheetId: 'sheet-nov-2026',
+    type: 'expense',
     date: '2026-11-05',
     concept: 'Suscripción Fibra y Móvil Digi',
     category: 'Suministros',
@@ -51,6 +53,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-3',
     sheetId: 'sheet-nov-2026',
+    type: 'expense',
     date: '2026-11-10',
     concept: 'Gasolina Repsol Estación Central',
     category: 'Transporte',
@@ -68,6 +71,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-4',
     sheetId: 'sheet-nov-2026',
+    type: 'expense',
     date: '2026-11-15',
     concept: 'Farmacia Medicamentos y Vitaminas',
     category: 'Salud',
@@ -84,6 +88,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-5',
     sheetId: 'sheet-nov-2026',
+    type: 'expense',
     date: '2026-11-25',
     concept: 'Cena Restaurante La Terraza',
     category: 'Ocio y Restauración',
@@ -100,6 +105,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-6',
     sheetId: 'sheet-nov-2026',
+    type: 'expense',
     date: '2026-11-28',
     concept: 'Recibo Electricidad Iberdrola',
     category: 'Suministros',
@@ -117,6 +123,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-7',
     sheetId: 'sheet-dic-2026',
+    type: 'expense',
     date: '2026-12-05',
     concept: 'Compra Material de Oficina y Papelería',
     category: 'Oficina',
@@ -133,6 +140,7 @@ const DEFAULT_EXPENSES: Expense[] = [
   {
     id: 'exp-8',
     sheetId: 'sheet-proy-casa',
+    type: 'expense',
     date: '2026-11-12',
     concept: 'Pintura y Rodillos Leroy Merlin',
     category: 'Mantenimiento',
@@ -174,7 +182,9 @@ export class StorageService {
         this.saveExpenses(DEFAULT_EXPENSES);
         return DEFAULT_EXPENSES;
       }
-      return JSON.parse(data);
+      const parsed = JSON.parse(data);
+      if (!Array.isArray(parsed)) return DEFAULT_EXPENSES;
+      return parsed.map((raw) => migrateExpense(raw));
     } catch {
       return DEFAULT_EXPENSES;
     }
@@ -246,4 +256,16 @@ export class StorageService {
     localStorage.setItem(STORAGE_KEYS.METADATA, JSON.stringify(current));
     return current;
   }
+}
+function migrateExpense(raw: any): Expense {
+  return {
+    ...raw,
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    isDeductible: raw.isDeductible ?? false,
+    isRecurring: raw.isRecurring ?? false,
+    type: raw.type ?? 'expense',
+    merchant: raw.merchant ?? undefined,
+    subCharges: raw.subCharges ?? [],
+    hasPhysicalReceipt: raw.hasPhysicalReceipt ?? Boolean(raw.receiptImageId),
+  };
 }

@@ -15,6 +15,8 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
   const [headers, setHeaders] = useState<string[]>([]);
   const [previewRows, setPreviewRows] = useState<string[][]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sourceDescription, setSourceDescription] = useState('');
+  const [isReadingFile, setIsReadingFile] = useState(false);
 
   // Mapeo inicial de columnas
   const [mapping, setMapping] = useState<CsvMappingConfig>({
@@ -24,6 +26,12 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
     amountCol: '',
     dateFormat: 'YYYY-MM-DD',
     decimalSeparator: ',',
+    notesCol: '',
+    tagsCol: '',
+    invoiceRefCol: '',
+    merchantCol: '',
+    dueDateCol: '',
+    hasReceiptCol: '',
   });
 
   const [step, setStep] = useState<'upload' | 'mapping' | 'confirm'>('upload');
@@ -31,45 +39,57 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
 
   if (!isOpen) return null;
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = (event.target?.result as string) || '';
-        const { headers: parsedHeaders, rows } = ExportImportService.parseCsvRaw(text);
+    setIsReadingFile(true);
+    setErrorMessage(null);
+    try {
+      const { headers: parsedHeaders, rows, worksheetName } =
+        await ExportImportService.parseSpreadsheetFile(file);
 
-        if (parsedHeaders.length === 0 || rows.length === 0) {
-          setErrorMessage('El archivo seleccionado no contiene filas o columnas legibles. Tus datos actuales siguen intactos. Revisa el contenido del CSV e inténtalo de nuevo.');
-          return;
-        }
-
-        setHeaders(parsedHeaders);
-        setPreviewRows(rows);
-        setErrorMessage(null);
-
-        // Pre-asignación inteligente de columnas
-        const findCol = (terms: string[]) => {
-          return parsedHeaders.find(h => terms.some(t => h.toLowerCase().includes(t))) || parsedHeaders[0] || '';
-        };
-
-        setMapping({
-          dateCol: findCol(['fecha', 'date', 'dia']),
-          conceptCol: findCol(['concepto', 'descripcion', 'concept', 'detalle']),
-          categoryCol: findCol(['categoria', 'categoría', 'category', 'tipo']),
-          amountCol: findCol(['importe', 'cantidad', 'monto', 'amount', 'total']),
-          dateFormat: 'YYYY-MM-DD',
-          decimalSeparator: ',',
-        });
-
-        setStep('mapping');
-      } catch {
-        setErrorMessage('No ha sido posible interpretar la estructura de este archivo. Tus datos actuales siguen intactos. Asegúrate de que se trate de un archivo de texto CSV estándar.');
+      if (parsedHeaders.length === 0 || rows.length === 0) {
+        setErrorMessage('El archivo seleccionado no contiene una hoja con encabezados y filas de datos legibles. Tus datos actuales siguen intactos.');
+        return;
       }
-    };
-    reader.readAsText(file);
+
+      setHeaders(parsedHeaders);
+      setPreviewRows(rows);
+      setSourceDescription(
+        worksheetName
+          ? `${file.name} · hoja "${worksheetName}"`
+          : file.name
+      );
+
+      const findCol = (terms: string[]) =>
+        parsedHeaders.find(h => terms.some(t => h.toLowerCase().includes(t))) || parsedHeaders[0] || '';
+
+      setMapping({
+        dateCol: findCol(['fecha', 'date', 'dia']),
+        conceptCol: findCol(['concepto', 'descripcion', 'concept', 'detalle']),
+        categoryCol: findCol(['categoria', 'categoría', 'category', 'tipo']),
+        amountCol: findCol(['importe', 'cantidad', 'monto', 'amount', 'total']),
+        dateFormat: 'YYYY-MM-DD',
+        decimalSeparator: ',',
+        notesCol: '',
+        tagsCol: '',
+        invoiceRefCol: '',
+        merchantCol: '',
+        dueDateCol: '',
+        hasReceiptCol: '',
+      });
+      setStep('mapping');
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? `${error.message} Tus datos actuales siguen intactos.`
+          : 'No ha sido posible leer este archivo. Tus datos actuales siguen intactos.'
+      );
+    } finally {
+      setIsReadingFile(false);
+      e.target.value = '';
+    }
   };
 
   const handleProcessMapping = () => {
@@ -92,6 +112,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
 
     setProcessedExpenses(expenses);
     setErrorMessage(null);
+    setSourceDescription('');
     setStep('confirm');
   };
 
@@ -119,7 +140,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center space-x-2">
             <FileSpreadsheet className="w-5 h-5 text-blue-600" />
-            <h3 className="font-semibold text-slate-900 text-sm">Asistente de Importación CSV</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">Importar hoja de cálculo</h3>
           </div>
           <button
             onClick={handleResetAndClose}
@@ -141,12 +162,17 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
           <div className="py-8 text-center">
             <label className="border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition-colors bg-slate-50/50 hover:bg-blue-50/20">
               <Upload className="w-8 h-8 text-slate-400 mb-2" />
-              <span className="text-xs font-semibold text-slate-700">Seleccionar archivo .CSV desde tu equipo</span>
-              <span className="text-[11px] text-slate-400 mt-1">Compatible con extractos bancarios y hojas de cálculo</span>
+              <span className="text-xs font-semibold text-slate-700">
+                {isReadingFile ? 'Leyendo archivo…' : 'Seleccionar hoja de cálculo desde tu equipo'}
+              </span>
+              <span className="text-[11px] text-slate-400 mt-1">
+                CSV, TSV, Excel (.xlsx, .xls, .xlsm, .xlsb) y OpenDocument (.ods)
+              </span>
               <input
                 type="file"
-                accept=".csv,text/csv"
+                accept=".csv,.tsv,.xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.ots,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                 onChange={handleFileUpload}
+                disabled={isReadingFile}
                 className="hidden"
               />
             </label>
@@ -157,7 +183,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
         {step === 'mapping' && (
           <div className="py-4 space-y-4 text-xs">
             <p className="text-slate-600 text-[11px]">
-              Se han detectado {previewRows.length} filas en el archivo. Asocia cada campo con las columnas correspondientes:
+              Se han detectado {previewRows.length} filas en {sourceDescription}. Asocia cada campo con las columnas correspondientes:
             </p>
 
             <div className="grid grid-cols-2 gap-3">
@@ -224,13 +250,35 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose 
                 <label className="block font-medium text-slate-700 mb-1">Separador decimal</label>
                 <select
                   value={mapping.decimalSeparator}
-                  onChange={(e) => setMapping(prev => ({ ...prev, decimalSeparator: e.target.value as any }))}
+                  onChange={(e) => setMapping(prev => ({ ...prev, decimalSeparator: e.target.value as ',' | '.' }))}
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-slate-800"
                 >
                   <option value=",">Coma (ejemplo: 25,50 €)</option>
                   <option value=".">Punto (ejemplo: 25.50 €)</option>
                 </select>
               </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                ['notesCol', 'Columna de Notas'],
+                ['tagsCol', 'Columna de Etiquetas'],
+                ['invoiceRefCol', 'Columna de Nº Factura'],
+                ['merchantCol', 'Columna de Comercio'],
+                ['dueDateCol', 'Columna de Fecha límite'],
+                ['hasReceiptCol', 'Columna de Ticket físico'],
+              ] as const).map(([field, label]) => (
+                <div key={field}>
+                  <label className="block font-medium text-slate-700 mb-1">{label}</label>
+                  <select
+                    value={mapping[field] || ''}
+                    onChange={(e) => setMapping((previous) => ({ ...previous, [field]: e.target.value }))}
+                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-slate-800"
+                  >
+                    <option value="">(No usar)</option>
+                    {headers.map((header) => <option key={header} value={header}>{header}</option>)}
+                  </select>
+                </div>
+              ))}
             </div>
 
             <div className="pt-4 border-t border-slate-100 flex justify-between">

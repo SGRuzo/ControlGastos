@@ -43,6 +43,14 @@ export const DetailsView: React.FC = () => {
   const [tagsStr, setTagsStr] = useState('');
   const [isDeductible, setIsDeductible] = useState(false);
   const [isRecurring, setIsRecurring] = useState(false);
+  const [dueDate, setDueDate] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [reminderDaysBefore, setReminderDaysBefore] = useState(0);
+  const [consumptionQty, setConsumptionQty] = useState('');
+  const [consumptionUnit, setConsumptionUnit] = useState<'m3' | 'kWh' | 'L' | 'kg'>('kWh');
+  const [periodStart, setPeriodStart] = useState('');
+  const [periodEnd, setPeriodEnd] = useState('');
+  const [compareYear, setCompareYear] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Sincronizar datos al cambiar de gasto seleccionado
@@ -59,6 +67,13 @@ export const DetailsView: React.FC = () => {
       setTagsStr((selectedExpense.tags || []).join(', '));
       setIsDeductible(selectedExpense.isDeductible || false);
       setIsRecurring(selectedExpense.isRecurring || false);
+      setDueDate(selectedExpense.dueDate || '');
+      setExpiryDate(selectedExpense.expiryDate || '');
+      setReminderDaysBefore(selectedExpense.reminderDaysBefore || 0);
+      setConsumptionQty(selectedExpense.consumption ? String(selectedExpense.consumption.quantity) : '');
+      setConsumptionUnit(selectedExpense.consumption?.unit || 'kWh');
+      setPeriodStart(selectedExpense.consumption?.periodStart || '');
+      setPeriodEnd(selectedExpense.consumption?.periodEnd || '');
     }
   }, [selectedExpense]);
 
@@ -77,7 +92,6 @@ export const DetailsView: React.FC = () => {
 
     const cents = parseAmountToCents(amountStr);
     const tags = tagsStr.split(',').map(t => t.trim()).filter(Boolean);
-
     updateExpense(selectedExpenseId, {
       concept: concept.trim() || 'Sin concepto',
       category: category.trim() || 'General',
@@ -90,6 +104,17 @@ export const DetailsView: React.FC = () => {
       tags,
       isDeductible,
       isRecurring,
+      dueDate: dueDate || undefined,
+      expiryDate: expiryDate || undefined,
+      reminderDaysBefore: reminderDaysBefore || undefined,
+      consumption: consumptionQty
+        ? {
+            quantity: Number(consumptionQty),
+            unit: consumptionUnit,
+            periodStart: periodStart || undefined,
+            periodEnd: periodEnd || undefined,
+          }
+        : undefined,
     });
 
     setSavedSuccess(true);
@@ -113,6 +138,25 @@ export const DetailsView: React.FC = () => {
         percentage: totalCents > 0 ? Math.round((cents / totalCents) * 100) : 0,
       }));
   }, [sheetExpenses]);
+
+  const previousYear = new Date().getFullYear() - 1;
+  const yoyBreakdown = useMemo(() => {
+    if (!compareYear) return [];
+    const current = new Map<string, number>();
+    const previous = new Map<string, number>();
+    sheetExpenses.forEach(e => {
+      if (e.type !== 'expense') return;
+      const y = new Date(e.date).getFullYear();
+      const target = y === previousYear ? previous : current;
+      target.set(e.category, (target.get(e.category) || 0) + e.amountCents);
+    });
+    return Array.from(new Set([...current.keys(), ...previous.keys()])).map(cat => ({
+      category: cat,
+      currentCents: current.get(cat) || 0,
+      previousCents: previous.get(cat) || 0,
+      delta: (current.get(cat) || 0) - (previous.get(cat) || 0),
+    })).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  }, [sheetExpenses, compareYear, previousYear]);
 
   if (pendingScannedReceipt) {
     return <ScannedReceiptReview key={pendingScannedReceipt.id} />;
@@ -387,6 +431,53 @@ export const DetailsView: React.FC = () => {
                   </label>
                 </div>
 
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">Fecha límite de pago</label>
+                    <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-md" />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">Fecha de caducidad</label>
+                    <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-md" />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">Avisar días antes</label>
+                    <input type="number" min={0} max={90} value={reminderDaysBefore}
+                      onChange={(e) => setReminderDaysBefore(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-md" />
+                  </div>
+                </div>
+
+                {['Agua', 'Electricidad', 'Gas'].includes(category) && (
+                  <div className="grid grid-cols-4 gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50">
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Cantidad</label>
+                      <input type="number" step="0.01" value={consumptionQty}
+                        onChange={(e) => setConsumptionQty(e.target.value)}
+                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-xs" />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Unidad</label>
+                      <select value={consumptionUnit} onChange={(e) => setConsumptionUnit(e.target.value as 'm3' | 'kWh' | 'L' | 'kg')}
+                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-xs">
+                        <option value="m3">m³</option><option value="kWh">kWh</option><option value="L">L</option><option value="kg">kg</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Periodo desde</label>
+                      <input type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)}
+                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-xs" />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Periodo hasta</label>
+                      <input type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)}
+                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-xs" />
+                    </div>
+                  </div>
+                )}
+
                 <div className="pt-4 flex items-center justify-between border-t border-slate-100">
                   <div className="text-[11px] text-slate-500">
                     Los cambios se guardan de inmediato en el almacenamiento local.
@@ -456,7 +547,63 @@ export const DetailsView: React.FC = () => {
                   </div>
                 ))
               )}
+              {selectedExpense?.consumption?.periodStart && selectedExpense.consumption.periodEnd && (
+  <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs text-xs">
+    <h4 className="font-semibold text-slate-800 mb-2">Análisis de consumo</h4>
+    {(() => {
+      const days = Math.max(1, Math.round(
+        (new Date(selectedExpense?.consumption?.periodEnd || '').getTime() -
+         new Date(selectedExpense?.consumption?.periodStart || '').getTime()) / 86400000
+      ));
+      const eurosPerDay = (selectedExpense?.amountCents || 0) / 100 / days;
+      const unitsPerDay = (selectedExpense?.consumption?.quantity || 0) / days;
+      return (
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span className="text-slate-500">Días facturados</span>
+            <span className="font-mono font-semibold">{days}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Coste diario</span>
+            <span className="font-mono font-semibold text-blue-700">
+              {eurosPerDay.toFixed(2)} €/día
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Consumo diario</span>
+            <span className="font-mono font-semibold">
+              {unitsPerDay.toFixed(3)} {selectedExpense?.consumption?.unit}/día
+            </span>
+          </div>
+        </div>
+      );
+    })()}
+  </div>
+)}
             </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <button onClick={() => setCompareYear((value) => !value)} className="text-xs text-blue-600">
+              {compareYear ? 'Ocultar' : 'Comparar con'} {previousYear}
+            </button>
+            {compareYear && (
+              <div className="mt-3 space-y-2">
+                {yoyBreakdown.map((row) => (
+                  <div key={row.category} className="text-xs">
+                    <div className="flex justify-between">
+                      <span>{row.category}</span>
+                      <span className={`font-mono font-semibold ${row.delta >= 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                        {formatCurrency(row.delta)}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      {previousYear}: {formatCurrency(row.previousCents)} → Actual: {formatCurrency(row.currentCents)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs text-xs space-y-2">

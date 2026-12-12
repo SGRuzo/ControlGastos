@@ -24,28 +24,6 @@ export interface TaxBreakdown {
   discrepancyCents?: number;
 }
 
-export interface Expense {
-  id: string;
-  sheetId: string;
-  date: string; // ISO formato YYYY-MM-DD
-  concept: string;
-  category: string;
-  amountCents: number; // Ej: 15.50 EUR -> 1550 céntimos
-  paymentMethod: PaymentMethod;
-  status: ExpenseStatus;
-  tags: string[];
-  notes?: string;
-  invoiceRef?: string;
-  isDeductible: boolean;
-  isRecurring: boolean;
-  receiptImageId?: string;
-  receiptFileName?: string;
-  receiptLineItems?: ReceiptLineItem[];
-  taxSummary?: TaxBreakdown;
-  createdAt: number;
-  updatedAt: number;
-}
-
 export interface Sheet {
   id: string;
   name: string;
@@ -88,6 +66,12 @@ export interface CsvMappingConfig {
   amountCol: string;
   paymentMethodCol?: string;
   statusCol?: string;
+  notesCol?: string;
+  tagsCol?: string;
+  invoiceRefCol?: string;
+  merchantCol?: string;
+  dueDateCol?: string;
+  hasReceiptCol?: string;
   dateFormat: 'YYYY-MM-DD' | 'DD/MM/YYYY' | 'MM/DD/YYYY';
   decimalSeparator: ',' | '.';
 }
@@ -132,4 +116,58 @@ export interface PendingScannedReceipt {
   fileName: string;
   mimeType: string;
   parsed: ParsedReceiptData;
+}
+
+
+export type EntryType = 'expense' | 'income';
+export type ConsumptionUnit = 'm3' | 'kWh' | 'L' | 'kg';
+
+export interface ExpenseSubCharge {
+  concept: string;
+  amountCents: number;
+  taxRatePercent?: number;
+}
+
+export interface ExpenseConsumption {
+  quantity: number;
+  unit: ConsumptionUnit;
+  periodStart?: string; // YYYY-MM-DD
+  periodEnd?: string;   // YYYY-MM-DD
+}
+
+export interface Expense {
+  id: string;
+  sheetId: string;
+  type: EntryType;                 // NUEVO — default 'expense'
+  date: string;
+  concept: string;
+  category: string;
+  merchant?: string;               // NUEVO — "LIDL", "PLENERGY"...
+  amountCents: number;
+  paymentMethod: PaymentMethod;
+  status: ExpenseStatus;
+  notes?: string;
+  invoiceRef?: string;
+  tags?: string[];
+  isDeductible?: boolean;
+  isRecurring?: boolean;
+
+  // NUEVOS — vencimientos y caducidad (N1)
+  dueDate?: string;                // "2026-11-02" (IBI)
+  expiryDate?: string;             // "2027-03-01" (IPTV)
+  reminderDaysBefore?: number;     // 7 → avisar 7 días antes
+
+  // NUEVOS — conciliación y consumo (N2, N3)
+  subCharges?: ExpenseSubCharge[];
+  consumption?: ExpenseConsumption;
+  receiptLineItems?: ReceiptLineItem[];
+  taxSummary?: TaxBreakdown;
+
+  // NUEVO — ticket físico (N11)
+  hasPhysicalReceipt?: boolean;
+  receiptImageId?: string;
+  receiptFileName?: string;
+
+  createdAt: number;
+  updatedAt: number;
 }

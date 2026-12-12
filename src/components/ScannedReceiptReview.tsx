@@ -45,7 +45,7 @@ export const ScannedReceiptReview: React.FC = () => {
   // Cálculos derivados
   const linesSumCents = useMemo(
     () => sumCents(lineItems.map((item) => item.amountCents)),
-    [lineItems]
+    [lineItems],
   );
   const totalCents = parseAmountToCents(amount);
   const taxableBaseCents = taxableBase ? parseAmountToCents(taxableBase) : undefined;
@@ -97,6 +97,7 @@ export const ScannedReceiptReview: React.FC = () => {
     setErrorMessage(null);
     try {
       await saveScannedExpense({
+        type: 'expense',
         sheetId: activeSheetId,
         concept: merchant.trim(),
         category: category.trim() || 'General',
@@ -108,6 +109,11 @@ export const ScannedReceiptReview: React.FC = () => {
         notes: '',
         isDeductible: false,
         isRecurring: false,
+        subCharges: lineItems.map((item) => ({
+          concept: item.description,
+          amountCents: item.amountCents,
+        })),
+        hasPhysicalReceipt: true,
         receiptLineItems: lineItems,
         taxSummary: {
           taxableBaseCents,

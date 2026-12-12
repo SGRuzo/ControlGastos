@@ -7,6 +7,7 @@ import { DetailsView } from './components/DetailsView';
 import { ExpenseModal } from './components/ExpenseModal';
 import { ImportCsvModal } from './components/ImportCsvModal';
 import { TicketScannerModal } from './components/TicketScannerModal';
+import { UpcomingPaymentsView } from './components/UpcomingPaymentsView';
 
 const AppContent: React.FC = () => {
   const { currentView, setCurrentView } = useExpenses();
@@ -52,6 +53,9 @@ const AppContent: React.FC = () => {
       } else if (e.altKey && e.key === '2') {
         e.preventDefault();
         setCurrentView('details');
+      } else if (e.altKey && e.key === '3') {
+        e.preventDefault();
+        setCurrentView('upcoming');
       } else if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         setIsExpenseModalOpen(true);
@@ -73,11 +77,9 @@ const AppContent: React.FC = () => {
 
       {/* Área de trabajo con doble vista integrada */}
       <main className="flex-1 overflow-hidden relative">
-        {currentView === 'table' ? (
-          <TableView />
-        ) : (
-          <DetailsView />
-        )}
+        {currentView === 'table' && <TableView />}
+        {currentView === 'details' && <DetailsView />}
+        {currentView === 'upcoming' && <UpcomingPaymentsView />}
       </main>
 
       {/* Pestañas de páginas tipo Excel en la barra inferior */}

@@ -1,7 +1,74 @@
-import type { Expense, Sheet, CsvMappingConfig } from '../types/expense';
+import type { Expense, Sheet, CsvMappingConfig, PaymentMethod, ExpenseStatus } from '../types/expense';
 import { parseAmountToCents, centsToDecimalString } from '../utils/money';
 
 export class ExportImportService {
+  /**
+   * Lee CSV/TSV y libros de Excel/LibreOffice desde el dispositivo, sin subirlos a un servidor.
+   * En libros con varias pestañas se utiliza la primera que contiene datos.
+   */
+  public static async parseSpreadsheetFile(file: File): Promise<{
+    headers: string[];
+    rows: string[][];
+    worksheetName?: string;
+  }> {
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    if (extension === 'csv' || extension === 'tsv') {
+      return this.parseCsvRaw(await file.text());
+    }
+
+    const supportedExtensions = new Set([
+      'xlsx', 'xls', 'xlsm', 'xlsb', 'ods', 'fods', 'ots',
+    ]);
+    if (!extension || !supportedExtensions.has(extension)) {
+      throw new Error('Formato no compatible. Usa CSV, TSV, Excel (.xlsx, .xls, .xlsm, .xlsb) o OpenDocument (.ods, .fods, .ots).');
+    }
+
+    const XLSX = await import('xlsx');
+    const workbook = XLSX.read(await file.arrayBuffer(), {
+      type: 'array',
+      cellDates: false,
+    });
+
+    for (const worksheetName of workbook.SheetNames) {
+      const worksheet = workbook.Sheets[worksheetName];
+      if (!worksheet?.['!ref']) continue;
+
+      const range = XLSX.utils.decode_range(worksheet['!ref']);
+      const nonEmptyRows: string[][] = [];
+      for (let rowIndex = range.s.r; rowIndex <= range.e.r; rowIndex++) {
+        const row: string[] = [];
+        for (let columnIndex = range.s.c; columnIndex <= range.e.c; columnIndex++) {
+          const address = XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex });
+          const cell = worksheet[address];
+          let value: unknown = cell?.v;
+          if (
+            typeof value === 'number' &&
+            typeof cell?.z === 'string' &&
+            XLSX.SSF.is_date(cell.z)
+          ) {
+            const date = XLSX.SSF.parse_date_code(value, {
+              date1904: workbook.Workbook?.WBProps?.date1904,
+            });
+            if (date) {
+              value = `${String(date.y).padStart(4, '0')}-${String(date.m).padStart(2, '0')}-${String(date.d).padStart(2, '0')}`;
+            }
+          }
+          row.push(String(value ?? '').trim());
+        }
+        if (row.some((value) => value !== '')) nonEmptyRows.push(row);
+      }
+      if (nonEmptyRows.length < 2) continue;
+
+      const headers = nonEmptyRows[0];
+      const rows = nonEmptyRows.slice(1).map((row) =>
+        headers.map((_, index) => String(row[index] ?? '').trim())
+      );
+      return { headers, rows, worksheetName };
+    }
+
+    return { headers: [], rows: [] };
+  }
+
   /**
    * Exporta a formato CSV compatible con Excel/LibreOffice Calc (usando delimitador punto y coma y UTF-8 BOM).
    */
@@ -128,6 +195,12 @@ export class ExportImportService {
     const amountIdx = headers.indexOf(config.amountCol);
     const paymentMethodIdx = config.paymentMethodCol ? headers.indexOf(config.paymentMethodCol) : -1;
     const statusIdx = config.statusCol ? headers.indexOf(config.statusCol) : -1;
+    const notesIdx = config.notesCol ? headers.indexOf(config.notesCol) : -1;
+    const tagsIdx = config.tagsCol ? headers.indexOf(config.tagsCol) : -1;
+    const invoiceRefIdx = config.invoiceRefCol ? headers.indexOf(config.invoiceRefCol) : -1;
+    const merchantIdx = config.merchantCol ? headers.indexOf(config.merchantCol) : -1;
+    const dueDateIdx = config.dueDateCol ? headers.indexOf(config.dueDateCol) : -1;
+    const hasReceiptIdx = config.hasReceiptCol ? headers.indexOf(config.hasReceiptCol) : -1;
 
     const result: Expense[] = [];
     let skipped = 0;
@@ -171,6 +244,16 @@ export class ExportImportService {
       }
 
       const cents = parseAmountToCents(rawAmount, config.decimalSeparator);
+      const validPaymentMethods: PaymentMethod[] = ['tarjeta', 'transferencia', 'domiciliacion', 'efectivo', 'otro'];
+      const validStatuses: ExpenseStatus[] = ['liquidado', 'pendiente', 'programado'];
+      const rawPaymentMethod = (paymentMethodIdx !== -1 ? row[paymentMethodIdx] : '').trim().toLowerCase();
+      const rawStatus = (statusIdx !== -1 ? row[statusIdx] : '').trim().toLowerCase();
+      const normalizedPaymentMethod = validPaymentMethods.includes(rawPaymentMethod as PaymentMethod)
+        ? rawPaymentMethod as PaymentMethod
+        : 'tarjeta';
+      const normalizedStatus = validStatuses.includes(rawStatus as ExpenseStatus)
+        ? rawStatus as ExpenseStatus
+        : 'liquidado';
 
       const expense: Expense = {
         id: 'exp-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now().toString(36),
@@ -179,13 +262,21 @@ export class ExportImportService {
         concept: rawConcept.trim(),
         category: rawCat.trim() || 'General',
         amountCents: Math.abs(cents),
-        paymentMethod: (paymentMethodIdx !== -1 && row[paymentMethodIdx]) ? (row[paymentMethodIdx].toLowerCase() as any) : 'tarjeta',
-        status: (statusIdx !== -1 && row[statusIdx]) ? (row[statusIdx].toLowerCase() as any) : 'liquidado',
-        tags: [],
+        paymentMethod: normalizedPaymentMethod,
+        status: normalizedStatus,
+        tags: tagsIdx !== -1 ? (row[tagsIdx] || '').split(',').map(t => t.trim()).filter(Boolean) : [],
         isDeductible: false,
         isRecurring: false,
         createdAt: Date.now(),
         updatedAt: Date.now(),
+        notes: notesIdx !== -1 ? row[notesIdx]?.trim() : undefined,
+        invoiceRef: invoiceRefIdx !== -1 ? row[invoiceRefIdx]?.trim() : undefined,
+        merchant: merchantIdx !== -1 ? row[merchantIdx]?.trim() : undefined,
+        dueDate: dueDateIdx !== -1 ? row[dueDateIdx]?.trim() || undefined : undefined,
+        hasPhysicalReceipt: hasReceiptIdx !== -1
+          ? ['sí', 'si', 'yes', '1'].includes((row[hasReceiptIdx] || '').toLowerCase())
+          : false,
+        type: 'expense',
       };
 
       result.push(expense);

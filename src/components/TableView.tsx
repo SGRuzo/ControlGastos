@@ -89,6 +89,7 @@ export const TableView: React.FC = () => {
     return sumCents(sheetExpenses.map(e => e.amountCents));
   }, [sheetExpenses]);
 
+
   return (
     <div className="flex flex-col h-full bg-white select-none">
       {/* Barra de Filtros y Búsqueda Predictiva */}
@@ -131,6 +132,16 @@ export const TableView: React.FC = () => {
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </select>
+            <select value={filter.paymentMethod}
+  onChange={e => { setFilter(prev => ({ ...prev, paymentMethod: e.target.value })); setCurrentPage(1); }}
+  className="bg-white border border-slate-300 rounded-md px-2 py-1.5 text-xs">
+  <option value="ALL">Todos los métodos</option>
+  <option value="tarjeta">Tarjeta</option>
+  <option value="efectivo">Efectivo</option>
+  <option value="transferencia">Transferencia</option>
+  <option value="domiciliacion">Domiciliación</option>
+  <option value="otro">Otro</option>
+</select>
 
             <select
               value={filter.status}

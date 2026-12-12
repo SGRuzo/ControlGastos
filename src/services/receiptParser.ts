@@ -1,5 +1,5 @@
 import type { ParsedReceiptData, PaymentMethod, ReceiptLineItem } from '../types/expense';
-import { parseAmountToCents, sumCents } from '../utils/money';
+import { sumCents } from '../utils/money';
 
 const CATEGORY_KEYWORDS: Array<{ category: string; keywords: string[] }> = [
   { category: 'Alimentación', keywords: ['mercadona', 'carrefour', 'lidl', 'aldi', 'dia', 'alcampo', 'eroski', 'supermercado', 'panaderia', 'fruteria', 'carniceria', 'consum', 'hipercor', 'baguette', 'leche', 'aceite'] },
@@ -15,7 +15,7 @@ export class ReceiptParser {
     rawText: string,
     engineUsed: 'local-tesseract' | 'external-provider',
     confidence?: number,
-    historySuggester?: (concept: string) => string | null
+    _historySuggester?: (concept: string) => string | null
   ): ParsedReceiptData {
     const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const fullTextLower = rawText.toLowerCase();
